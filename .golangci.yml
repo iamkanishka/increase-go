@@ -1,0 +1,85 @@
+ 
+
+# increase-go targets the language level and stdlib surface available in
+# go.mod; keep this in sync if that ever changes.
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+
+  enable:
+    - bodyclose # HTTP response bodies must be closed (we do, in the transport adapter)
+    - copyloopvar # catches pre-Go-1.22-style loop variable capture bugs
+    - dupl # flags near-duplicate code blocks worth factoring out
+    - errname # sentinel/wrapped error types should be named Err.../...Error
+    - errorlint # error wrapping/comparison should use errors.Is/As, not ==
+    - gocritic # broad diagnostics/style checks beyond go vet
+    - gosec # security-sensitive patterns (we handle crypto/rand, HMAC, etc. carefully)
+    - misspell
+    - nilerr # catches "return nil" after a non-nil error check
+    - nolintlint # keeps //nolint directives honest (reason required, not stale)
+    - revive # stricter style/doc-comment checks than the default set
+    - sloglint # log/slog call conventions, since the transport adapter logs structurally
+    - unconvert # unnecessary type conversions
+    - unparam # unused function parameters
+    - whitespace
+
+  disable:
+    - lll # long lines are expected in generated domain code (wide struct tags, long identifiers)
+
+  settings:
+    dupl:
+      threshold: 150 # the generated per-resource service files are intentionally repetitive
+    gocritic:
+      disabled-checks:
+        - ifElseChain # generated switch-like if/else in a few hand-written spots reads fine
+        - hugeParam # Params structs are intentionally passed by value (idiomatic Go SDK
+          # convention for immutability); pointer receivers would just push the
+          # "which one do I mutate" question onto callers for no benefit here
+    gosec:
+      excludes:
+        - G115 # int64 <-> int conversions of Increase's monetary amounts are bounds-safe here
+        - G101 # false positives: this SDK models ~850 API enum values as Go
+          # constants, several of which (e.g. CreditEntryRefusedByReceiver,
+          # "credit") loosely match gosec's hardcoded-credential name
+          # heuristic ("cred"). No secret is ever a string literal in this
+          # codebase -- API keys only ever arrive via WithAPIKey/the
+          # INCREASE_API_KEY environment variable.
+    revive:
+      rules:
+        - name: exported
+          arguments:
+            - disableStutteringCheck # e.g. domain.AccountStatus is intentional, not stuttering
+
+  exclusions:
+    rules:
+      # Table-driven/generated per-resource test and domain files
+      # legitimately repeat structure across files; that's the
+      # generator's whole point, not a maintenance smell.
+      - path: _test\.go
+        linters:
+          - dupl
+          - gosec
+      - path: ^domain/
+        linters:
+          - dupl
+      - path: ^application/
+        linters:
+          - dupl
+      # linters.settings.gosec.excludes (above) is the documented way to
+      # suppress a gosec rule ID, but it's been unreliable in some
+      # golangci-lint versions (golangci/golangci-lint#2057), so this
+      # text-matching rule is the belt-and-suspenders backup: G101 is a
+      # name-based heuristic ("cred", "secret", "token", ...) that's
+      # guaranteed to false-positive across ~850 generated API enum
+      # constants (e.g. CreditEntryRefusedByReceiver). No secret is ever
+      # a string literal anywhere in this codebase.
+      - linters:
+          - gosec
+        text: "G101"
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
